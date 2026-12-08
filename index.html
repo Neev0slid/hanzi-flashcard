@@ -67,6 +67,12 @@ textarea{min-height:110px;resize:vertical}
 .session-summary h2{margin-bottom:8px}
 .session-summary .big-score{font-size:32px;font-weight:700;margin:8px 0}
 .session-summary ul{padding-left:20px;color:var(--muted)}
+.writer-box{background:var(--bg);border:1px solid var(--border);border-radius:16px;max-width:340px;margin:16px auto;padding:10px;touch-action:pan-y}
+#writerTarget{width:100%;min-height:300px;display:flex;align-items:center;justify-content:center}
+#writerTarget svg{max-width:100%;height:auto;touch-action:none}
+.writer-status{min-height:24px;text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
+.writer-tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+.writer-input{max-width:180px}
 </style>
 </head>
 <body>
@@ -76,6 +82,7 @@ textarea{min-height:110px;resize:vertical}
 
   <div class="tabs">
     <button class="tab active" data-tab="study">Study</button>
+    <button class="tab" data-tab="writing">Writing</button>
     <button class="tab" data-tab="manage">Cards</button>
   </div>
 
@@ -129,6 +136,33 @@ textarea{min-height:110px;resize:vertical}
       <button class="btn small" id="btnNext">Next →</button>
       <button class="btn small" id="btnShuffle">Shuffle: off</button>
       <label class="toggle"><input type="checkbox" id="onlyUnknown" style="width:auto"> Due cards only</label>
+    </div>
+  </section>
+
+  <!-- WRITING PRACTICE -->
+  <section id="writingView" class="hidden">
+    <div class="panel">
+      <h2>Character writing practice</h2>
+      <p class="sub" style="margin-bottom:8px">Choose one Chinese character, watch its stroke order, then trace it from memory with your mouse or finger.</p>
+      <div class="row" style="margin-top:8px">
+        <input class="writer-input" id="writingChar" value="你" maxlength="2" aria-label="Chinese character to practice" placeholder="Enter one character">
+        <button class="btn primary" id="btnLoadWriting">Load character</button>
+        <button class="btn small" id="btnUseCurrent">Use study card</button>
+      </div>
+      <div class="writer-box">
+        <div id="writerTarget" aria-label="Chinese character stroke order and writing practice"></div>
+      </div>
+      <div class="writer-tools">
+        <button class="btn" id="btnAnimate">Show stroke order</button>
+        <button class="btn primary" id="btnQuiz">Start writing practice</button>
+        <button class="btn" id="btnReveal">Show answer</button>
+      </div>
+      <div class="writer-status" id="writerStatus" role="status" aria-live="polite">Loading character…</div>
+      <div class="stats" style="justify-content:center;margin:8px 0 0"><span id="writingProgress">Characters practiced: 0</span></div>
+    </div>
+    <div class="panel">
+      <h2>How it works</h2>
+      <p class="sub" style="margin:0">Follow the animated stroke order first. Then start practice and draw each stroke in the correct direction. The checker gives hints when a stroke is missed.</p>
     </div>
   </section>
 
@@ -193,6 +227,7 @@ textarea{min-height:110px;resize:vertical}
   </section>
 </main>
 
+<script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.7.2/dist/hanzi-writer.min.js"></script>
 <script>
 (function () {
   const KEY = 'hanzi-flashcards-v1';
@@ -261,6 +296,10 @@ textarea{min-height:110px;resize:vertical}
   let onlyUnknown = false;
   let session = null;
   let sessionTimerId = null;
+  let writer = null;
+  let writerLoaded = false;
+  let writingProgress = {};
+  const WRITING_KEY = 'hanzi-writing-progress-v1';
   const DAY = 24 * 60 * 60 * 1000;
   const intervals = [1, 3, 7, 14, 30];
 
@@ -542,13 +581,114 @@ textarea{min-height:110px;resize:vertical}
   function showTab(name) {
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $('studyView').classList.toggle('hidden', name !== 'study');
+    $('writingView').classList.toggle('hidden', name !== 'writing');
     $('manageView').classList.toggle('hidden', name !== 'manage');
     if (name === 'manage') renderManage();
     if (name === 'study') { buildOrder(); renderStudy(); }
+    if (name === 'writing') {
+      renderWritingProgress();
+      if (!writerLoaded) loadWritingCharacter($('writingChar').value.trim() || '你');
+    }
   }
 
   // Event wiring
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+
+  function renderWritingProgress() {
+    try { writingProgress = JSON.parse(localStorage.getItem(WRITING_KEY) || '{}') || {}; }
+    catch (e) { writingProgress = {}; }
+    const total = Object.keys(writingProgress).filter((key) => writingProgress[key] > 0).length;
+    $('writingProgress').textContent = 'Characters practiced: ' + total;
+  }
+
+  function loadWritingCharacter(value) {
+    const character = Array.from(value || '').filter((ch) => ch.trim()).join('');
+    if (!character || Array.from(character).length !== 1) {
+      $('writerStatus').textContent = 'Enter exactly one Chinese character.';
+      return;
+    }
+    if (typeof HanziWriter === 'undefined') {
+      $('writerStatus').textContent = 'The writing library could not load. Check your internet connection and refresh.';
+      return;
+    }
+    if (writer && typeof writer.cancelQuiz === 'function') writer.cancelQuiz();
+    $('writingChar').value = character;
+    $('writerTarget').textContent = '';
+    $('writerStatus').textContent = 'Loading ' + character + '…';
+    writerLoaded = false;
+    try {
+      writer = HanziWriter.create('writerTarget', character, {
+        width: 280,
+        height: 280,
+        padding: 18,
+        showOutline: true,
+        showCharacter: false,
+        strokeAnimationSpeed: 1,
+        delayBetweenStrokes: 250,
+        drawingWidth: 5,
+        strokeColor: '#b3261e',
+        radicalColor: '#b3261e',
+        outlineColor: '#d8d3ca',
+        drawingColor: '#202020',
+        highlightColor: '#2e7d4f',
+        onLoadCharDataSuccess: function () {
+          writerLoaded = true;
+          $('writerStatus').textContent = 'Ready. Watch the strokes, then try writing it yourself.';
+        },
+        onLoadCharDataError: function () {
+          $('writerStatus').textContent = 'Stroke data not found for this character. Try a common simplified Chinese character.';
+        }
+      });
+    } catch (error) {
+      $('writerStatus').textContent = 'Could not load this character. Try another one.';
+    }
+  }
+
+  function startWritingQuiz() {
+    if (!writer || !writerLoaded) {
+      $('writerStatus').textContent = 'Load a valid character first.';
+      return;
+    }
+    $('writerStatus').textContent = 'Draw the character in the correct stroke order.';
+    writer.quiz({
+      showHintAfterMisses: 2,
+      highlightOnComplete: true,
+      onComplete: function (summary) {
+        const character = $('writingChar').value.trim();
+        writingProgress[character] = (writingProgress[character] || 0) + 1;
+        try { localStorage.setItem(WRITING_KEY, JSON.stringify(writingProgress)); } catch (e) {}
+        renderWritingProgress();
+        const mistakes = summary && Number.isFinite(summary.totalMistakes) ? summary.totalMistakes : 0;
+        $('writerStatus').textContent = 'Completed ' + character + '! Mistakes: ' + mistakes + '. Practice it again to improve.';
+      }
+    });
+  }
+
+  $('btnLoadWriting').addEventListener('click', () => loadWritingCharacter($('writingChar').value.trim()));
+  $('writingChar').addEventListener('keydown', (event) => {
+    if (event.key === 'Enter') loadWritingCharacter($('writingChar').value.trim());
+  });
+  $('btnUseCurrent').addEventListener('click', () => {
+    const c = currentCard();
+    if (!c) {
+      $('writerStatus').textContent = 'There is no current study card. Add or load a card first.';
+      return;
+    }
+    loadWritingCharacter(Array.from(c.h.trim())[0]);
+  });
+  $('btnAnimate').addEventListener('click', () => {
+    if (!writer || !writerLoaded) { $('writerStatus').textContent = 'Load a valid character first.'; return; }
+    writer.cancelQuiz();
+    writer.animateCharacter();
+    $('writerStatus').textContent = 'Playing stroke order…';
+  });
+  $('btnQuiz').addEventListener('click', startWritingQuiz);
+  $('btnReveal').addEventListener('click', () => {
+    if (!writer || !writerLoaded) { $('writerStatus').textContent = 'Load a valid character first.'; return; }
+    writer.cancelQuiz();
+    writer.showCharacter();
+    $('writerStatus').textContent = 'Here is the complete character.';
+  });
 
   $('card').addEventListener('click', flip);
   $('card').addEventListener('keydown', (e) => { if (e.key === 'Enter') flip(); });
@@ -713,6 +853,7 @@ textarea{min-height:110px;resize:vertical}
   $('cardArea').appendChild(scheduleInfo);
   cards = load();
   save();
+  renderWritingProgress();
   buildOrder();
   renderStudy();
 })();

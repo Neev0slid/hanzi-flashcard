@@ -155,6 +155,17 @@ textarea{min-height:110px;resize:vertical}
     </div>
 
     <div class="panel">
+      <h2>Backup your progress</h2>
+      <p class="sub" style="margin-bottom:8px">Save your cards and review history to a backup file. Import it on another device to restore your progress.</p>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" id="btnExport">Export backup</button>
+        <button class="btn" id="btnChooseBackup">Import backup</button>
+        <input id="backupFile" type="file" accept=".json,application/json" style="display:none">
+      </div>
+      <div class="err" id="backupMsg" role="status" aria-live="polite"></div>
+    </div>
+
+    <div class="panel">
       <div class="row" style="justify-content:space-between;margin:0 0 10px">
         <h2 style="margin:0">Your cards (<span id="cardCount">0</span>)</h2>
         <button class="btn small" id="btnResetProgress">Reset progress</button>
@@ -528,6 +539,65 @@ textarea{min-height:110px;resize:vertical}
     $('bulkText').value = '';
     errBox.textContent = added + ' added' + (bad.length ? ' · skipped line(s) ' + bad.join(', ') : '');
     renderManage();
+  });
+
+  $('btnExport').addEventListener('click', () => {
+    const backup = {
+      app: 'Hanzi Flashcards',
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      cards: cards
+    };
+    const blob = new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = 'hanzi-flashcards-backup-' + new Date().toISOString().slice(0, 10) + '.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+    $('backupMsg').textContent = 'Backup exported. Keep the file somewhere safe.';
+  });
+
+  $('btnChooseBackup').addEventListener('click', () => $('backupFile').click());
+
+  $('backupFile').addEventListener('change', async (event) => {
+    const file = event.target.files && event.target.files[0];
+    if (!file) return;
+    const msg = $('backupMsg');
+    try {
+      const parsed = JSON.parse(await file.text());
+      const imported = Array.isArray(parsed) ? parsed : parsed.cards;
+      if (!Array.isArray(imported) || !imported.every((c) =>
+        c && typeof c.h === 'string' && c.h.trim() &&
+        typeof c.p === 'string' && typeof c.m === 'string' && c.m.trim()
+      )) {
+        throw new Error('This file does not look like a valid Hanzi Flashcards backup.');
+      }
+      if (!confirm('Import ' + imported.length + ' cards and replace the cards currently saved in this browser? Export your current backup first if you want to keep it.')) return;
+      cards = imported.map((c) => ({
+        id: typeof c.id === 'string' && c.id ? c.id : uid(),
+        h: c.h,
+        p: c.p,
+        m: c.m,
+        known: Boolean(c.known),
+        reps: Number.isFinite(c.reps) ? Math.max(0, c.reps) : 0,
+        interval: Number.isFinite(c.interval) ? Math.max(0, c.interval) : 0,
+        dueAt: Number.isFinite(c.dueAt) ? Math.max(0, c.dueAt) : 0,
+        lapses: Number.isFinite(c.lapses) ? Math.max(0, c.lapses) : 0,
+        lastReviewed: Number.isFinite(c.lastReviewed) ? Math.max(0, c.lastReviewed) : 0
+      }));
+      save();
+      buildOrder();
+      renderManage();
+      renderStudy();
+      msg.textContent = 'Backup restored successfully: ' + cards.length + ' cards.';
+    } catch (error) {
+      msg.textContent = error.message || 'Could not read that backup file.';
+    } finally {
+      event.target.value = '';
+    }
   });
 
   $('btnResetProgress').addEventListener('click', () => {

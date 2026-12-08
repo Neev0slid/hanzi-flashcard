@@ -30,6 +30,7 @@ h1{font-size:22px;margin:0 0 4px}
 .pinyin{font-size:26px;color:var(--muted);margin-top:8px}
 .meaning{font-size:22px;margin-top:12px}
 .hint{position:absolute;bottom:10px;left:0;right:0;font-size:12px;color:var(--muted)}
+.listen-btn{margin-top:16px;position:relative;z-index:1}
 .badge{position:absolute;top:12px;right:14px;font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
 .badge.known{color:var(--ok);border-color:var(--ok)}
 .controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
@@ -295,6 +296,28 @@ textarea{min-height:110px;resize:vertical}
       mn.textContent = c.m;
       content.append(big, py, mn);
     }
+
+    const listen = document.createElement('button');
+    listen.type = 'button';
+    listen.className = 'btn small listen-btn';
+    listen.textContent = '🔊 Listen';
+    listen.setAttribute('aria-label', 'Hear the Chinese pronunciation');
+    listen.addEventListener('click', (event) => {
+      event.stopPropagation();
+      if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+        $('cardHint').textContent = 'Speech audio is not supported in this browser.';
+        return;
+      }
+      window.speechSynthesis.cancel();
+      const utterance = new SpeechSynthesisUtterance(c.h);
+      utterance.lang = 'zh-CN';
+      utterance.rate = 0.8;
+      utterance.pitch = 1;
+      utterance.onerror = () => { $('cardHint').textContent = 'Could not play audio. Check your browser speech settings.'; };
+      window.speechSynthesis.speak(utterance);
+      $('cardHint').textContent = 'Playing Mandarin pronunciation…';
+    });
+    content.appendChild(listen);
 
     const badge = $('badge');
     const dueNow = (c.dueAt || 0) <= Date.now();

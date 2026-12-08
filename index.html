@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hanzi Flashcards</title>
+<meta name="claude:search" content="A flashcard study app for learning Chinese characters (hanzi). Shows a character on the front and its pinyin and meaning on the back. Lets you flip cards, mark them known or unknown, shuffle, add your own cards, and bulk import from text. Looks clean in light and dark mode.">
+<style>
+:root{--bg:#f6f4ef;--surface:#fff;--text:#1d1b19;--muted:#6b665e;--accent:#b3261e;--ok:#2e7d4f;--bad:#b3261e;--border:#e2ded5;--btn:#ece8df;color-scheme:light}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){--bg:#161513;--surface:#22201d;--text:#f1ede6;--muted:#a39d93;--accent:#ff8a80;--ok:#6fcf97;--bad:#ff8a80;--border:#3a3732;--btn:#2d2b27;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#161513;--surface:#22201d;--text:#f1ede6;--muted:#a39d93;--accent:#ff8a80;--ok:#6fcf97;--bad:#ff8a80;--border:#3a3732;--btn:#2d2b27;color-scheme:dark}
+*{box-sizing:border-box}
+:root{box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;min-height:100vh}
+main{max-width:720px;margin:0 auto;padding:20px 16px 40px}
+h1{font-size:22px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 16px}
+.tabs{display:flex;gap:8px;margin-bottom:16px}
+.tab{flex:1;padding:10px;border:1px solid var(--border);background:var(--btn);color:var(--text);border-radius:10px;cursor:pointer;font-size:15px}
+.tab.active{background:var(--accent);color:#fff;border-color:var(--accent)}
+.bar{height:8px;background:var(--btn);border-radius:99px;overflow:hidden;margin-bottom:6px}
+.bar>div{height:100%;background:var(--ok);width:0;transition:width .3s}
+.stats{display:flex;justify-content:space-between;color:var(--muted);font-size:13px;margin-bottom:16px}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:20px;min-height:300px;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center;cursor:pointer;user-select:none;position:relative}
+.hanzi{font-size:clamp(72px,20vw,128px);line-height:1.1;font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei","Songti SC",serif}
+.pinyin{font-size:26px;color:var(--muted);margin-top:8px}
+.meaning{font-size:22px;margin-top:12px}
+.hint{position:absolute;bottom:10px;left:0;right:0;font-size:12px;color:var(--muted)}
+.badge{position:absolute;top:12px;right:14px;font-size:12px;padding:3px 8px;border-radius:99px;border:1px solid var(--border);color:var(--muted)}
+.badge.known{color:var(--ok);border-color:var(--ok)}
+.controls{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px;align-items:center}
+button{font:inherit;cursor:pointer}
+.btn{padding:12px 14px;border-radius:12px;border:1px solid var(--border);background:var(--btn);color:var(--text);font-size:15px}
+.btn.bad{border-color:var(--bad);color:var(--bad)}
+.btn.ok{border-color:var(--ok);color:var(--ok)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.btn.small{padding:6px 10px;font-size:13px}
+.btn:disabled{opacity:.4;cursor:default}
+.toggle{font-size:14px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.panel{background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:16px;margin-bottom:16px}
+.panel h2{font-size:16px;margin:0 0 10px}
+input,textarea{font:inherit;width:100%;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text)}
+textarea{min-height:110px;resize:vertical}
+.form-row{display:grid;grid-template-columns:1fr 1fr 1.4fr auto;gap:8px}
+@media (max-width:560px){.form-row{grid-template-columns:1fr}}
+.list{display:flex;flex-direction:column;gap:6px}
+.item{display:flex;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--border);border-radius:12px;background:var(--bg)}
+.item .h{font-size:26px;min-width:44px;font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",serif}
+.item .t{flex:1;font-size:14px;color:var(--muted)}
+.item .t b{color:var(--text);font-weight:500}
+.item .dot{width:8px;height:8px;border-radius:50%;background:var(--border)}
+.item .dot.known{background:var(--ok)}
+.empty{color:var(--muted);text-align:center;padding:30px 10px}
+.hidden{display:none!important}
+.err{color:var(--bad);font-size:13px;margin-top:6px}
+</style>
+</head>
+<body>
+<main>
+  <h1>Hanzi Flashcards</h1>
+  <p class="sub">Study characters, pinyin, and meanings. Your progress is saved in this browser.</p>
+
+  <div class="tabs">
+    <button class="tab active" data-tab="study">Study</button>
+    <button class="tab" data-tab="manage">Cards</button>
+  </div>
+
+  <!-- STUDY -->
+  <section id="studyView">
+    <div class="bar"><div id="progressFill"></div></div>
+    <div class="stats"><span id="progressText"></span><span id="positionText"></span></div>
+
+    <div id="cardArea">
+      <div class="card" id="card" role="button" tabindex="0" aria-label="Flip card">
+        <span class="badge" id="badge"></span>
+        <div id="cardContent"></div>
+        <div class="hint" id="cardHint">Tap or press Space to flip</div>
+      </div>
+    </div>
+
+    <div id="doneBox" class="panel empty hidden"></div>
+
+    <div class="controls" id="answerControls">
+      <button class="btn bad" id="btnDidnt">Didn't know (←)</button>
+      <button class="btn ok" id="btnKnew">Knew it (→)</button>
+    </div>
+
+    <div class="row">
+      <button class="btn small" id="btnPrev">← Previous</button>
+      <button class="btn small" id="btnNext">Next →</button>
+      <button class="btn small" id="btnShuffle">Shuffle: off</button>
+      <label class="toggle"><input type="checkbox" id="onlyUnknown" style="width:auto"> Only unknown cards</label>
+    </div>
+  </section>
+
+  <!-- MANAGE -->
+  <section id="manageView" class="hidden">
+    <div class="panel">
+      <h2>Add a card</h2>
+      <div class="form-row">
+        <input id="addHanzi" placeholder="Character(s), e.g. 猫" maxlength="20">
+        <input id="addPinyin" placeholder="Pinyin, e.g. māo" maxlength="60">
+        <input id="addMeaning" placeholder="Meaning, e.g. cat" maxlength="120">
+        <button class="btn primary" id="btnAdd">Add</button>
+      </div>
+      <div class="err" id="addErr"></div>
+    </div>
+
+    <div class="panel">
+      <h2>Bulk import</h2>
+      <p class="sub" style="margin-bottom:8px">One card per line: <code>character | pinyin | meaning</code></p>
+      <textarea id="bulkText" placeholder="猫 | māo | cat&#10;狗 | gǒu | dog"></textarea>
+      <div class="row" style="margin-top:8px">
+        <button class="btn primary" id="btnImport">Import</button>
+        <span class="err" id="importErr"></span>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="row" style="justify-content:space-between;margin:0 0 10px">
+        <h2 style="margin:0">Your cards (<span id="cardCount">0</span>)</h2>
+        <button class="btn small" id="btnResetProgress">Reset progress</button>
+      </div>
+      <div class="list" id="cardList"></div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  const KEY = 'hanzi-flashcards-v1';
+  const SEED = [
+    { h: '你好', p: 'nǐ hǎo', m: 'hello' },
+    { h: '谢谢', p: 'xiè xie', m: 'thank you' },
+    { h: '再见', p: 'zài jiàn', m: 'goodbye' },
+    { h: '我', p: 'wǒ', m: 'I, me' },
+    { h: '人', p: 'rén', m: 'person, people' },
+    { h: '水', p: 'shuǐ', m: 'water' },
+    { h: '火', p: 'huǒ', m: 'fire' },
+    { h: '山', p: 'shān', m: 'mountain' },
+    { h: '木', p: 'mù', m: 'wood, tree' },
+    { h: '日', p: 'rì', m: 'sun, day' },
+    { h: '月', p: 'yuè', m: 'moon, month' },
+    { h: '大', p: 'dà', m: 'big' },
+    { h: '小', p: 'xiǎo', m: 'small' },
+    { h: '好', p: 'hǎo', m: 'good' },
+    { h: '学', p: 'xué', m: 'to study, to learn' }
+  ];
+
+  let cards = [];
+  let order = [];
+  let pos = 0;
+  let flipped = false;
+  let shuffled = false;
+  let onlyUnknown = false;
+
+  const $ = (id) => document.getElementById(id);
+  const uid = () => Math.random().toString(36).slice(2, 10);
+
+  function load() {
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed;
+      }
+    } catch (e) { /* storage unavailable: fall through to seed */ }
+    return SEED.map((c) => ({ id: uid(), h: c.h, p: c.p, m: c.m, known: false }));
+  }
+
+  function save() {
+    try { localStorage.setItem(KEY, JSON.stringify(cards)); } catch (e) { /* in-memory only */ }
+  }
+
+  function shuffleArray(arr) {
+    for (let i = arr.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      [arr[i], arr[j]] = [arr[j], arr[i]];
+    }
+    return arr;
+  }
+
+  function buildOrder() {
+    let idx = cards.map((_, i) => i).filter((i) => !onlyUnknown || !cards[i].known);
+    if (shuffled) shuffleArray(idx);
+    order = idx;
+    pos = 0;
+    flipped = false;
+  }
+
+  function currentCard() {
+    return order.length ? cards[order[pos]] : null;
+  }
+
+  function renderStudy() {
+    const total = cards.length;
+    const known = cards.filter((c) => c.known).length;
+    $('progressFill').style.width = total ? (known / total * 100) + '%' : '0';
+    $('progressText').textContent = known + ' of ' + total + ' known';
+
+    const c = currentCard();
+    const hasCards = order.length > 0;
+
+    $('cardArea').classList.toggle('hidden', !c);
+    $('answerControls').classList.toggle('hidden', !c);
+    $('doneBox').classList.toggle('hidden', !!c);
+
+    if (!c) {
+      $('positionText').textContent = '';
+      $('doneBox').textContent = hasCards
+        ? 'Nothing here.'
+        : (onlyUnknown ? 'Every card is marked known. Nice work! Turn off "Only unknown" or reset progress to review again.' : 'No cards yet. Add some in the Cards tab.');
+      $('btnPrev').disabled = true;
+      $('btnNext').disabled = true;
+      return;
+    }
+
+    $('positionText').textContent = (pos + 1) + ' / ' + order.length;
+    $('btnPrev').disabled = pos === 0;
+    $('btnNext').disabled = pos >= order.length - 1;
+
+    const content = $('cardContent');
+    content.textContent = '';
+    if (!flipped) {
+      const big = document.createElement('div');
+      big.className = 'hanzi';
+      big.textContent = c.h;
+      content.appendChild(big);
+    } else {
+      const big = document.createElement('div');
+      big.className = 'hanzi';
+      big.style.fontSize = 'clamp(48px,12vw,84px)';
+      big.textContent = c.h;
+      const py = document.createElement('div');
+      py.className = 'pinyin';
+      py.textContent = c.p;
+      const mn = document.createElement('div');
+      mn.className = 'meaning';
+      mn.textContent = c.m;
+      content.append(big, py, mn);
+    }
+
+    const badge = $('badge');
+    badge.textContent = c.known ? 'Known' : 'Unknown';
+    badge.classList.toggle('known', c.known);
+    $('cardHint').textContent = flipped ? 'Tap or press Space to flip back' : 'Tap or press Space to flip';
+  }
+
+  function flip() {
+    if (!currentCard()) return;
+    flipped = !flipped;
+    renderStudy();
+  }
+
+  function go(delta) {
+    const next = pos + delta;
+    if (next < 0 || next >= order.length) return;
+    pos = next;
+    flipped = false;
+    renderStudy();
+  }
+
+  function mark(known) {
+    const c = currentCard();
+    if (!c) return;
+    c.known = known;
+    save();
+    if (pos < order.length - 1) {
+      go(1);
+    } else {
+      renderStudy();
+    }
+  }
+
+  function renderManage() {
+    $('cardCount').textContent = cards.length;
+    const list = $('cardList');
+    list.textContent = '';
+    if (!cards.length) {
+      const e = document.createElement('div');
+      e.className = 'empty';
+      e.textContent = 'No cards yet.';
+      list.appendChild(e);
+      return;
+    }
+    cards.forEach((c) => {
+      const item = document.createElement('div');
+      item.className = 'item';
+
+      const dot = document.createElement('span');
+      dot.className = 'dot' + (c.known ? ' known' : '');
+      dot.title = c.known ? 'Known' : 'Unknown';
+
+      const h = document.createElement('span');
+      h.className = 'h';
+      h.textContent = c.h;
+
+      const t = document.createElement('span');
+      t.className = 't';
+      const b = document.createElement('b');
+      b.textContent = c.p;
+      t.append(b, document.createTextNode(' — ' + c.m));
+
+      const del = document.createElement('button');
+      del.className = 'btn small bad';
+      del.textContent = 'Delete';
+      del.addEventListener('click', () => {
+        if (!confirm('Delete "' + c.h + '"?')) return;
+        cards = cards.filter((x) => x.id !== c.id);
+        save();
+        buildOrder();
+        renderManage();
+        renderStudy();
+      });
+
+      item.append(dot, h, t, del);
+      list.appendChild(item);
+    });
+  }
+
+  function addCard(h, p, m) {
+    cards.push({ id: uid(), h, p, m, known: false });
+  }
+
+  function showTab(name) {
+    document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
+    $('studyView').classList.toggle('hidden', name !== 'study');
+    $('manageView').classList.toggle('hidden', name !== 'manage');
+    if (name === 'manage') renderManage();
+    if (name === 'study') { buildOrder(); renderStudy(); }
+  }
+
+  // Event wiring
+  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
+
+  $('card').addEventListener('click', flip);
+  $('card').addEventListener('keydown', (e) => { if (e.key === 'Enter') flip(); });
+  $('btnDidnt').addEventListener('click', () => mark(false));
+  $('btnKnew').addEventListener('click', () => mark(true));
+  $('btnPrev').addEventListener('click', () => go(-1));
+  $('btnNext').addEventListener('click', () => go(1));
+
+  $('btnShuffle').addEventListener('click', () => {
+    shuffled = !shuffled;
+    $('btnShuffle').textContent = 'Shuffle: ' + (shuffled ? 'on' : 'off');
+    buildOrder();
+    renderStudy();
+  });
+
+  $('onlyUnknown').addEventListener('change', (e) => {
+    onlyUnknown = e.target.checked;
+    buildOrder();
+    renderStudy();
+  });
+
+  document.addEventListener('keydown', (e) => {
+    const tag = (e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea') return;
+    if ($('studyView').classList.contains('hidden')) return;
+    if (e.key === ' ') { e.preventDefault(); flip(); }
+    else if (e.key === 'ArrowRight') { mark(true); }
+    else if (e.key === 'ArrowLeft') { mark(false); }
+    else if (e.key === 'ArrowDown') { go(1); }
+    else if (e.key === 'ArrowUp') { go(-1); }
+  });
+
+  $('btnAdd').addEventListener('click', () => {
+    const h = $('addHanzi').value.trim();
+    const p = $('addPinyin').value.trim();
+    const m = $('addMeaning').value.trim();
+    const err = $('addErr');
+    if (!h || !m) { err.textContent = 'Character and meaning are required.'; return; }
+    err.textContent = '';
+    addCard(h, p, m);
+    save();
+    ['addHanzi', 'addPinyin', 'addMeaning'].forEach((id) => { $(id).value = ''; });
+    $('addHanzi').focus();
+    renderManage();
+  });
+
+  $('btnImport').addEventListener('click', () => {
+    const lines = $('bulkText').value.split('\n').map((l) => l.trim()).filter(Boolean);
+    const errBox = $('importErr');
+    let added = 0;
+    const bad = [];
+    lines.forEach((line, i) => {
+      const parts = line.split(/\s*\|\s*|\t/).map((s) => s.trim());
+      if (parts.length < 2 || !parts[0] || !parts[parts.length - 1]) {
+        bad.push(i + 1);
+        return;
+      }
+      const h = parts[0];
+      const m = parts.length >= 3 ? parts.slice(2).join(' | ') : parts[1];
+      const p = parts.length >= 3 ? parts[1] : '';
+      addCard(h, p, m);
+      added++;
+    });
+    save();
+    $('bulkText').value = '';
+    errBox.textContent = added + ' added' + (bad.length ? ' · skipped line(s) ' + bad.join(', ') : '');
+    renderManage();
+  });
+
+  $('btnResetProgress').addEventListener('click', () => {
+    if (!confirm('Mark all cards as unknown?')) return;
+    cards.forEach((c) => { c.known = false; });
+    save();
+    renderManage();
+  });
+
+  // Init
+  cards = load();
+  buildOrder();
+  renderStudy();
+})();
+</script>
+</body>
+</html>

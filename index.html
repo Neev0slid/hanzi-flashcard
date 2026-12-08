@@ -156,6 +156,23 @@ textarea{min-height:110px;resize:vertical}
     </div>
 
     <div class="panel">
+      <h2>HSK vocabulary</h2>
+      <p class="sub" style="margin-bottom:8px">Add a starter vocabulary pack by HSK level to your study deck. These are curated starter sets, not the complete official exam word lists.</p>
+      <div class="row" style="margin-top:8px">
+        <select id="hskLevel" aria-label="HSK vocabulary level" style="width:auto;min-width:130px;padding:10px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit">
+          <option value="1">HSK 1 · Beginner</option>
+          <option value="2">HSK 2 · Elementary</option>
+          <option value="3">HSK 3 · Intermediate</option>
+          <option value="4">HSK 4 · Upper intermediate</option>
+          <option value="5">HSK 5 · Advanced</option>
+          <option value="6">HSK 6 · Proficient</option>
+        </select>
+        <button class="btn primary" id="btnAddHsk">Add level to my cards</button>
+      </div>
+      <div class="err" id="hskMsg" role="status" aria-live="polite"></div>
+    </div>
+
+    <div class="panel">
       <h2>Backup your progress</h2>
       <p class="sub" style="margin-bottom:8px">Save your cards and review history to a backup file. Import it on another device to restore your progress.</p>
       <div class="row" style="margin-top:8px">
@@ -196,6 +213,45 @@ textarea{min-height:110px;resize:vertical}
     { h: '好', p: 'hǎo', m: 'good' },
     { h: '学', p: 'xué', m: 'to study, to learn' }
   ];
+
+  const HSK_PACKS = {
+    1: [
+      ['爱','ài','to love'],['八','bā','eight'],['爸爸','bàba','dad'],['杯子','bēizi','cup'],['北京','Běijīng','Beijing'],
+      ['本','běn','measure word for books'],['不','bù','not, no'],['菜','cài','dish, vegetable'],['茶','chá','tea'],['吃','chī','to eat'],
+      ['出租车','chūzūchē','taxi'],['打电话','dǎ diànhuà','to make a phone call'],['大','dà','big'],['的','de','possessive particle'],['点','diǎn','o’clock, point'],
+      ['电脑','diànnǎo','computer'],['电视','diànshì','television'],['电影','diànyǐng','movie'],['东西','dōngxi','thing'],['都','dōu','all, both']
+    ],
+    2: [
+      ['吧','ba','suggestion particle'],['白','bái','white'],['百','bǎi','hundred'],['帮助','bāngzhù','to help'],['报纸','bàozhǐ','newspaper'],
+      ['比','bǐ','to compare'],['别','bié','do not'],['长','cháng','long'],['唱歌','chànggē','to sing'],['出','chū','to go out'],
+      ['穿','chuān','to wear'],['次','cì','time, occurrence'],['从','cóng','from'],['错','cuò','wrong'],['打篮球','dǎ lánqiú','to play basketball'],
+      ['大家','dàjiā','everyone'],['但是','dànshì','but'],['到','dào','to arrive'],['得','de','structural particle'],['等','děng','to wait']
+    ],
+    3: [
+      ['阿姨','āyí','aunt'],['啊','a','sentence particle'],['矮','ǎi','short (height)'],['爱好','àihào','hobby'],['安静','ānjìng','quiet'],
+      ['把','bǎ','disposal marker'],['班','bān','class, group'],['搬','bān','to move'],['办法','bànfǎ','method, way'],['办公室','bàngōngshì','office'],
+      ['半','bàn','half'],['帮忙','bāngmáng','to help'],['包','bāo','bag, package'],['饱','bǎo','full (from eating)'],['北方','běifāng','north'],
+      ['被','bèi','被 passive marker'],['鼻子','bízi','nose'],['比较','bǐjiào','relatively, compare'],['比赛','bǐsài','competition'],['必须','bìxū','must']
+    ],
+    4: [
+      ['爱情','àiqíng','romantic love'],['安排','ānpái','to arrange'],['安全','ānquán','safe, safety'],['按时','ànshí','on time'],['按照','ànzhào','according to'],
+      ['百分之','bǎifēnzhī','percent'],['棒','bàng','excellent'],['包子','bāozi','steamed bun'],['保护','bǎohù','to protect'],['保证','bǎozhèng','to guarantee'],
+      ['报名','bàomíng','to sign up'],['抱','bào','to hold, embrace'],['抱歉','bàoqiàn','sorry'],['倍','bèi','times, fold'],['本来','běnlái','originally'],
+      ['笨','bèn','stupid, clumsy'],['比如','bǐrú','for example'],['毕业','bìyè','to graduate'],['避免','bìmiǎn','to avoid'],['标准','biāozhǔn','standard']
+    ],
+    5: [
+      ['爱护','àihù','to cherish, take good care of'],['爱惜','àixī','to treasure'],['安慰','ānwèi','to comfort'],['安装','ānzhuāng','to install'],['岸','àn','shore, bank'],
+      ['暗','àn','dark'],['熬夜','áoyè','to stay up late'],['把握','bǎwò','to grasp, seize'],['摆','bǎi','to put, arrange'],['办理','bànlǐ','to handle, deal with'],
+      ['傍晚','bàngwǎn','in the evening'],['包裹','bāoguǒ','parcel'],['包含','bāohán','to contain'],['包括','bāokuò','to include'],['薄','báo','thin'],
+      ['宝贝','bǎobèi','treasure, darling'],['宝贵','bǎoguì','precious'],['保持','bǎochí','to keep, maintain'],['保存','bǎocún','to preserve'],['保留','bǎoliú','to retain']
+    ],
+    6: [
+      ['暧昧','àimèi','ambiguous, romantic but undefined'],['癌症','áizhèng','cancer'],['挨','ái','to suffer, endure'],['爱不释手','àibùshìshǒu','to be unable to put something down'],['安居乐业','ānjūlèyè','to live and work in peace'],
+      ['安宁','ānníng','peaceful, tranquil'],['案例','ànlì','case, example'],['按摩','ànmó','massage'],['昂贵','ángguì','expensive'],['凹','āo','concave'],
+      ['熬','áo','to endure, boil'],['奥秘','àomì','mystery'],['扒','bā','to dig up, push aside'],['疤','bā','scar'],['巴不得','bābudé','to be eager for'],
+      ['巴结','bājie','to curry favor'],['拔苗助长','bámiáozhùzhǎng','to spoil things by excessive haste'],['把关','bǎguān','to check, guard a pass'],['把手','bǎshou','handle'],['罢工','bàgōng','to go on strike']
+    ]
+  };
 
   let cards = [];
   let order = [];
@@ -581,6 +637,26 @@ textarea{min-height:110px;resize:vertical}
     link.remove();
     URL.revokeObjectURL(url);
     $('backupMsg').textContent = 'Backup exported. Keep the file somewhere safe.';
+  });
+
+  $('btnAddHsk').addEventListener('click', () => {
+    const level = $('hskLevel').value;
+    const pack = HSK_PACKS[level] || [];
+    const existing = new Set(cards.map((c) => c.h));
+    let added = 0;
+    pack.forEach(([h, p, m]) => {
+      if (existing.has(h)) return;
+      cards.push({ id: uid(), h, p, m, hsk: Number(level), known: false, reps: 0, interval: 0, dueAt: 0, lapses: 0, lastReviewed: 0 });
+      existing.add(h);
+      added++;
+    });
+    save();
+    buildOrder();
+    renderManage();
+    renderStudy();
+    $('hskMsg').textContent = added
+      ? 'Added ' + added + ' HSK ' + level + ' words. They are ready in your study deck.'
+      : 'All words in this starter pack are already in your cards.';
   });
 
   $('btnChooseBackup').addEventListener('click', () => $('backupFile').click());

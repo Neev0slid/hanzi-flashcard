@@ -58,6 +58,14 @@ textarea{min-height:110px;resize:vertical}
 .empty{color:var(--muted);text-align:center;padding:30px 10px}
 .hidden{display:none!important}
 .err{color:var(--bad);font-size:13px;margin-top:6px}
+
+.session-panel{margin:0 0 14px}
+.session-options{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.session-options select{width:auto;min-width:110px;padding:9px;border-radius:10px;border:1px solid var(--border);background:var(--bg);color:var(--text);font:inherit}
+.session-status{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:13px;margin-top:10px}
+.session-summary h2{margin-bottom:8px}
+.session-summary .big-score{font-size:32px;font-weight:700;margin:8px 0}
+.session-summary ul{padding-left:20px;color:var(--muted)}
 </style>
 </head>
 <body>
@@ -189,7 +197,7 @@ textarea{min-height:110px;resize:vertical}
   }
 
   function buildOrder() {
-    let idx = cards.map((_, i) => i).filter((i) => !onlyUnknown || cards[i].dueAt <= Date.now());
+    let idx = cards.map((_, i) => i).filter((i) => (session && session.active ? cards[i].dueAt <= Date.now() : (!onlyUnknown || cards[i].dueAt <= Date.now())));
     if (shuffled) shuffleArray(idx);
     else idx.sort((a, b) => (cards[a].dueAt || 0) - (cards[b].dueAt || 0));
     order = idx;
@@ -299,7 +307,64 @@ textarea{min-height:110px;resize:vertical}
     }
   }
 
-  function renderManage() {
+
+  function updateSessionStatus() {
+    if (!session) return;
+    const remaining = session.endsAt ? Math.max(0, Math.ceil((session.endsAt - Date.now()) / 1000)) : null;
+    $('sessionTimer').textContent = remaining === null ? 'No time limit' : (Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0'));
+    $('sessionCount').textContent = session.reviewed + ' reviewed';
+    $('sessionAccuracy').textContent = 'Accuracy: ' + (session.reviewed ? Math.round(session.correct / session.reviewed * 100) + '%' : '—');
+  }
+
+  function startSession() {
+    if (sessionTimerId) clearInterval(sessionTimerId);
+    const minutes = Number($('sessionLength').value);
+    session = { active: true, startedAt: Date.now(), endsAt: minutes ? Date.now() + minutes * 60000 : null, reviewed: 0, correct: 0, incorrect: [] };
+    onlyUnknown = true;
+    $('onlyUnknown').checked = true;
+    $('sessionSetup').classList.add('hidden');
+    $('sessionSummary').classList.add('hidden');
+    $('sessionLive').classList.remove('hidden');
+    buildOrder();
+    renderStudy();
+    updateSessionStatus();
+    if (!order.length) {
+      finishSession();
+      return;
+    }
+    sessionTimerId = setInterval(() => {
+      updateSessionStatus();
+      if (session && session.active && session.endsAt && Date.now() >= session.endsAt) finishSession();
+    }, 1000);
+  }
+
+  function finishSession() {
+    if (!session || !session.active) return;
+    session.active = false;
+    if (sessionTimerId) { clearInterval(sessionTimerId); sessionTimerId = null; }
+    const accuracy = session.reviewed ? Math.round(session.correct / session.reviewed * 100) : 0;
+    const missed = session.incorrect.length
+      ? '<p><strong>Review these again:</strong></p><ul>' + session.incorrect.map((h) => '<li>' + escapeHtml(h) + '</li>').join('') + '</ul>'
+      : '<p>No missed cards. Great work.</p>';
+    $('sessionLive').classList.add('hidden');
+    $('sessionSetup').classList.add('hidden');
+    $('sessionSummary').classList.remove('hidden');
+    $('sessionSummary').innerHTML = '<h2>Session complete</h2><div class="big-score">' + session.reviewed + ' cards reviewed</div><p>Accuracy: <strong>' + accuracy + '%</strong> · Correct: ' + session.correct + ' · Needs practice: ' + session.incorrect.length + '</p>' + missed + '<button class="btn primary" id="btnNewSession">Start another session</button>';
+    $('btnNewSession').addEventListener('click', () => {
+      session = null;
+      $('sessionSummary').classList.add('hidden');
+      $('sessionSetup').classList.remove('hidden');
+      buildOrder();
+      renderStudy();
+    });
+    buildOrder();
+    renderStudy();
+  }
+
+  function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+\n  function renderManage() {
     $('cardCount').textContent = cards.length;
     const list = $('cardList');
     list.textContent = '';
@@ -362,6 +427,8 @@ textarea{min-height:110px;resize:vertical}
 
   $('card').addEventListener('click', flip);
   $('card').addEventListener('keydown', (e) => { if (e.key === 'Enter') flip(); });
+  $('btnStartSession').addEventListener('click', startSession);
+  $('btnFinishSession').addEventListener('click', finishSession);
   $('btnDidnt').addEventListener('click', () => mark(false));
   $('btnKnew').addEventListener('click', () => mark(true));
   $('btnPrev').addEventListener('click', () => go(-1));

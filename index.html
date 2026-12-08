@@ -73,6 +73,23 @@ textarea{min-height:110px;resize:vertical}
 .writer-status{min-height:24px;text-align:center;color:var(--muted);font-size:14px;margin-top:10px}
 .writer-tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .writer-input{max-width:180px}
+.tone-score{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.tone-card{border:1px solid var(--border);border-radius:16px;padding:22px 12px;margin:14px 0;text-align:center;background:var(--bg)}
+.tone-character{font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",serif;font-size:clamp(76px,20vw,112px);line-height:1.15}
+.tone-meaning{color:var(--muted);font-size:14px;margin:6px 0 14px}
+.tone-pinyin{font-size:22px;color:var(--accent);margin:8px}
+.tone-feedback{min-height:24px;margin-top:12px;color:var(--muted);font-size:14px}
+.tone-feedback.correct{color:var(--ok)}
+.tone-feedback.incorrect{color:var(--bad)}
+.tone-choices{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.tone-choice{display:flex;flex-direction:column;gap:4px;align-items:center;padding:14px 8px}
+.tone-choice span{font-size:12px;color:var(--muted)}
+.tone-choice:disabled{opacity:.75}
+.tone-reference{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.tone-reference div{display:flex;flex-direction:column;gap:4px;padding:12px;border:1px solid var(--border);border-radius:12px}
+.tone-reference span{font-size:12px;color:var(--muted)}
+.tone-reference b{font-size:22px}
+@media(max-width:380px){.tabs{gap:4px}.tab{padding:9px 5px;font-size:13px}}
 </style>
 </head>
 <body>
@@ -83,6 +100,7 @@ textarea{min-height:110px;resize:vertical}
   <div class="tabs">
     <button class="tab active" data-tab="study">Study</button>
     <button class="tab" data-tab="writing">Writing</button>
+    <button class="tab" data-tab="tones">Tones</button>
     <button class="tab" data-tab="manage">Cards</button>
   </div>
 
@@ -163,6 +181,43 @@ textarea{min-height:110px;resize:vertical}
     <div class="panel">
       <h2>How it works</h2>
       <p class="sub" style="margin:0">Follow the animated stroke order first. Then start practice and draw each stroke in the correct direction. The checker gives hints when a stroke is missed.</p>
+    </div>
+  </section>
+
+  <!-- TONE TRAINING -->
+  <section id="tonesView" class="hidden">
+    <div class="panel">
+      <h2>Mandarin tone training</h2>
+      <p class="sub" style="margin-bottom:8px">Listen carefully, then identify the tone you hear. Replay as often as you need.</p>
+      <div class="tone-score" aria-live="polite"><span id="toneAccuracy">Accuracy: 0%</span><span id="toneScore">0 correct / 0 attempts</span></div>
+      <div class="tone-card">
+        <div class="tone-character" id="toneCharacter">妈</div>
+        <div class="tone-meaning" id="toneMeaning">mother</div>
+        <div class="tone-pinyin hidden" id="tonePinyin">mā</div>
+        <button class="btn primary" id="btnPlayTone">🔊 Play pronunciation</button>
+        <div class="tone-feedback" id="toneFeedback" role="status" aria-live="polite">Listen, then choose the tone.</div>
+      </div>
+      <div class="tone-choices">
+        <button class="btn tone-choice" data-tone="1"><strong>1st tone</strong><span>High and level ˉ</span></button>
+        <button class="btn tone-choice" data-tone="2"><strong>2nd tone</strong><span>Rising ˊ</span></button>
+        <button class="btn tone-choice" data-tone="3"><strong>3rd tone</strong><span>Low / dipping ˇ</span></button>
+        <button class="btn tone-choice" data-tone="4"><strong>4th tone</strong><span>Sharp falling ˋ</span></button>
+      </div>
+      <div class="row" style="justify-content:center">
+        <button class="btn" id="btnNextTone">Next character →</button>
+        <button class="btn small" id="btnRevealTone">Reveal pinyin</button>
+        <button class="btn small" id="btnResetTone">Reset score</button>
+      </div>
+      <p class="sub" style="text-align:center;margin:12px 0 0">Use a Chinese voice in your browser or device settings for the clearest pronunciation.</p>
+    </div>
+    <div class="panel">
+      <h2>Remember the four tones</h2>
+      <div class="tone-reference">
+        <div><strong>1 ˉ</strong><span>High and steady</span><b>mā</b></div>
+        <div><strong>2 ˊ</strong><span>Rises upward</span><b>má</b></div>
+        <div><strong>3 ˇ</strong><span>Low dipping tone</span><b>mǎ</b></div>
+        <div><strong>4 ˋ</strong><span>Falls sharply</span><b>mà</b></div>
+      </div>
     </div>
   </section>
 
@@ -299,6 +354,20 @@ textarea{min-height:110px;resize:vertical}
   let writer = null;
   let writerLoaded = false;
   let writingProgress = {};
+  let toneStats = { correct: 0, attempts: 0 };
+  let currentToneWord = null;
+  let toneAnswered = false;
+  const TONE_KEY = 'hanzi-tone-stats-v1';
+  const TONE_WORDS = [
+    { h: '妈', p: 'mā', m: 'mother', tone: 1 }, { h: '麻', p: 'má', m: 'hemp; numb', tone: 2 },
+    { h: '马', p: 'mǎ', m: 'horse', tone: 3 }, { h: '骂', p: 'mà', m: 'to scold', tone: 4 },
+    { h: '八', p: 'bā', m: 'eight', tone: 1 }, { h: '拔', p: 'bá', m: 'to pull out', tone: 2 },
+    { h: '把', p: 'bǎ', m: 'handle; measure word', tone: 3 }, { h: '爸', p: 'bà', m: 'father', tone: 4 },
+    { h: '天', p: 'tiān', m: 'sky; day', tone: 1 }, { h: '甜', p: 'tián', m: 'sweet', tone: 2 },
+    { h: '点', p: 'diǎn', m: 'point; o’clock', tone: 3 }, { h: '电', p: 'diàn', m: 'electricity', tone: 4 },
+    { h: '书', p: 'shū', m: 'book', tone: 1 }, { h: '熟', p: 'shú', m: 'ripe; familiar', tone: 2 },
+    { h: '水', p: 'shuǐ', m: 'water', tone: 3 }, { h: '是', p: 'shì', m: 'to be; yes', tone: 4 }
+  ];
   const WRITING_KEY = 'hanzi-writing-progress-v1';
   const DAY = 24 * 60 * 60 * 1000;
   const intervals = [1, 3, 7, 14, 30];
@@ -582,6 +651,7 @@ textarea{min-height:110px;resize:vertical}
     document.querySelectorAll('.tab').forEach((t) => t.classList.toggle('active', t.dataset.tab === name));
     $('studyView').classList.toggle('hidden', name !== 'study');
     $('writingView').classList.toggle('hidden', name !== 'writing');
+    $('tonesView').classList.toggle('hidden', name !== 'tones');
     $('manageView').classList.toggle('hidden', name !== 'manage');
     if (name === 'manage') renderManage();
     if (name === 'study') { buildOrder(); renderStudy(); }
@@ -589,9 +659,80 @@ textarea{min-height:110px;resize:vertical}
       renderWritingProgress();
       if (!writerLoaded) loadWritingCharacter($('writingChar').value.trim() || '你');
     }
+    if (name === 'tones') {
+      renderToneStats();
+      if (!currentToneWord) nextToneQuestion();
+    }
+  }
+
+  function renderToneStats() {
+    $('toneAccuracy').textContent = 'Accuracy: ' + (toneStats.attempts ? Math.round(toneStats.correct / toneStats.attempts * 100) : 0) + '%';
+    $('toneScore').textContent = toneStats.correct + ' correct / ' + toneStats.attempts + ' attempts';
+  }
+
+  function playToneWord() {
+    if (!currentToneWord) return;
+    if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
+      $('toneFeedback').textContent = 'Audio is not supported in this browser.';
+      return;
+    }
+    window.speechSynthesis.cancel();
+    const utterance = new SpeechSynthesisUtterance(currentToneWord.h);
+    utterance.lang = 'zh-CN';
+    utterance.rate = 0.78;
+    utterance.pitch = 1;
+    utterance.onerror = () => { $('toneFeedback').textContent = 'Audio could not play. Check your browser speech settings.'; };
+    window.speechSynthesis.speak(utterance);
+    $('toneFeedback').textContent = 'Listening… identify the tone.';
+    $('toneFeedback').className = 'tone-feedback';
+  }
+
+  function nextToneQuestion() {
+    const pool = TONE_WORDS.filter((word) => !currentToneWord || word.h !== currentToneWord.h);
+    currentToneWord = pool[Math.floor(Math.random() * pool.length)];
+    toneAnswered = false;
+    $('toneCharacter').textContent = currentToneWord.h;
+    $('toneMeaning').textContent = currentToneWord.m;
+    $('tonePinyin').textContent = currentToneWord.p;
+    $('tonePinyin').classList.add('hidden');
+    $('toneFeedback').textContent = 'Listen, then choose the tone.';
+    $('toneFeedback').className = 'tone-feedback';
+    document.querySelectorAll('.tone-choice').forEach((button) => { button.disabled = false; button.classList.remove('ok', 'bad'); });
+    playToneWord();
+  }
+
+  function answerTone(selected) {
+    if (!currentToneWord || toneAnswered) return;
+    toneAnswered = true;
+    toneStats.attempts++;
+    const correct = selected === currentToneWord.tone;
+    if (correct) toneStats.correct++;
+    try { localStorage.setItem(TONE_KEY, JSON.stringify(toneStats)); } catch (e) {}
+    const labels = ['', '1st', '2nd', '3rd', '4th'];
+    $('toneFeedback').textContent = correct
+      ? 'Correct! That is the ' + labels[currentToneWord.tone] + ' tone.'
+      : 'Not quite. It is the ' + labels[currentToneWord.tone] + ' tone (' + currentToneWord.p + ').';
+    $('toneFeedback').className = 'tone-feedback ' + (correct ? 'correct' : 'incorrect');
+    $('tonePinyin').classList.remove('hidden');
+    document.querySelectorAll('.tone-choice').forEach((button) => {
+      button.disabled = true;
+      if (Number(button.dataset.tone) === currentToneWord.tone) button.classList.add('ok');
+      else if (Number(button.dataset.tone) === selected) button.classList.add('bad');
+    });
+    renderToneStats();
   }
 
   // Event wiring
+  document.querySelectorAll('.tone-choice').forEach((button) => button.addEventListener('click', () => answerTone(Number(button.dataset.tone))));
+  $('btnPlayTone').addEventListener('click', playToneWord);
+  $('btnNextTone').addEventListener('click', nextToneQuestion);
+  $('btnRevealTone').addEventListener('click', () => { if (currentToneWord) $('tonePinyin').classList.toggle('hidden'); });
+  $('btnResetTone').addEventListener('click', () => {
+    if (!confirm('Reset your tone training score?')) return;
+    toneStats = { correct: 0, attempts: 0 };
+    try { localStorage.setItem(TONE_KEY, JSON.stringify(toneStats)); } catch (e) {}
+    renderToneStats();
+  });
   document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => showTab(t.dataset.tab)));
 
   function renderWritingProgress() {
@@ -854,6 +995,13 @@ textarea{min-height:110px;resize:vertical}
   cards = load();
   save();
   renderWritingProgress();
+  try {
+    const savedToneStats = JSON.parse(localStorage.getItem(TONE_KEY) || 'null');
+    if (savedToneStats && Number.isFinite(savedToneStats.correct) && Number.isFinite(savedToneStats.attempts)) {
+      toneStats = { correct: Math.max(0, savedToneStats.correct), attempts: Math.max(0, savedToneStats.attempts) };
+    }
+  } catch (e) {}
+  renderToneStats();
   buildOrder();
   renderStudy();
 })();

@@ -74,6 +74,11 @@ textarea{min-height:110px;resize:vertical}
 .writer-tools{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
 .writer-input{max-width:180px}
 .tone-score{display:flex;justify-content:space-between;gap:8px;flex-wrap:wrap;color:var(--muted);font-size:13px}
+.tone-source-row{display:grid;grid-template-columns:auto minmax(190px,1fr);align-items:center;gap:8px;margin:12px 0}
+.tone-source-row label{font-size:13px;font-weight:600}
+.tone-source-row select{width:100%;min-width:0}
+.tone-source-row .sub{grid-column:1/-1;margin:0}
+@media(max-width:420px){.tone-source-row{grid-template-columns:1fr}}
 .tone-card{border:1px solid var(--border);border-radius:16px;padding:22px 12px;margin:14px 0;text-align:center;background:var(--bg)}
 .tone-character{font-family:"PingFang SC","Noto Sans SC","Microsoft YaHei",serif;font-size:clamp(76px,20vw,112px);line-height:1.15}
 .tone-meaning{color:var(--muted);font-size:14px;margin:6px 0 14px}
@@ -188,7 +193,8 @@ textarea{min-height:110px;resize:vertical}
   <section id="tonesView" class="hidden">
     <div class="panel">
       <h2>Mandarin tone training</h2>
-      <p class="sub" style="margin-bottom:8px">Listen carefully, then identify the tone you hear. Replay as often as you need.</p>
+      <p class="sub" style="margin-bottom:8px">Choose a word source, listen, then identify the tone being tested. Replay as often as you need.</p>
+      <div class="tone-source-row"><label for="toneSource">Practice library</label><select id="toneSource"><option value="library">Built-in 3,000-word library</option><option value="mine">My flashcards</option></select><span id="toneLibraryCount" class="sub">Loading vocabulary…</span></div>
       <div class="tone-score" aria-live="polite"><span id="toneAccuracy">Accuracy: 0%</span><span id="toneScore">0 correct / 0 attempts</span></div>
       <div class="tone-card">
         <div class="tone-character" id="toneCharacter">妈</div>
@@ -358,16 +364,9 @@ textarea{min-height:110px;resize:vertical}
   let currentToneWord = null;
   let toneAnswered = false;
   const TONE_KEY = 'hanzi-tone-stats-v1';
-  const TONE_WORDS = [
-    { h: '妈', p: 'mā', m: 'mother', tone: 1 }, { h: '麻', p: 'má', m: 'hemp; numb', tone: 2 },
-    { h: '马', p: 'mǎ', m: 'horse', tone: 3 }, { h: '骂', p: 'mà', m: 'to scold', tone: 4 },
-    { h: '八', p: 'bā', m: 'eight', tone: 1 }, { h: '拔', p: 'bá', m: 'to pull out', tone: 2 },
-    { h: '把', p: 'bǎ', m: 'handle; measure word', tone: 3 }, { h: '爸', p: 'bà', m: 'father', tone: 4 },
-    { h: '天', p: 'tiān', m: 'sky; day', tone: 1 }, { h: '甜', p: 'tián', m: 'sweet', tone: 2 },
-    { h: '点', p: 'diǎn', m: 'point; o’clock', tone: 3 }, { h: '电', p: 'diàn', m: 'electricity', tone: 4 },
-    { h: '书', p: 'shū', m: 'book', tone: 1 }, { h: '熟', p: 'shú', m: 'ripe; familiar', tone: 2 },
-    { h: '水', p: 'shuǐ', m: 'water', tone: 3 }, { h: '是', p: 'shì', m: 'to be; yes', tone: 4 }
-  ];
+  let TONE_WORDS = [];
+  let toneLibraryReady = false;
+  let toneSource = 'library';
   const WRITING_KEY = 'hanzi-writing-progress-v1';
   const DAY = 24 * 60 * 60 * 1000;
   const intervals = [1, 3, 7, 14, 30];
@@ -661,6 +660,7 @@ textarea{min-height:110px;resize:vertical}
     }
     if (name === 'tones') {
       renderToneStats();
+      updateToneLibraryCount();
       if (!currentToneWord) nextToneQuestion();
     }
   }
@@ -670,6 +670,37 @@ textarea{min-height:110px;resize:vertical}
     $('toneScore').textContent = toneStats.correct + ' correct / ' + toneStats.attempts + ' attempts';
   }
 
+  function toneFromPinyin(value) {
+    const marks = { 'ā':1,'á':2,'ǎ':3,'à':4,'ē':1,'é':2,'ě':3,'è':4,'ī':1,'í':2,'ǐ':3,'ì':4,'ō':1,'ó':2,'ǒ':3,'ò':4,'ū':1,'ú':2,'ǔ':3,'ù':4,'ǖ':1,'ǘ':2,'ǚ':3,'ǜ':4 };
+    const text = String(value || '').toLowerCase();
+    const numeric = text.match(/[1-4](?=\\D|$)/);
+    if (numeric) return Number(numeric[0]);
+    for (const char of text) if (marks[char]) return marks[char];
+    return 0;
+  }
+  function availableToneWords() {
+    if (toneSource === 'mine') return cards.map((card) => ({ h:card.h, p:card.p||'', m:card.m||'', tone:toneFromPinyin(card.p) })).filter((word) => word.h && word.tone >= 1 && word.tone <= 4);
+    return TONE_WORDS;
+  }
+  function updateToneLibraryCount() {
+    const count = toneSource === 'mine' ? availableToneWords().length : TONE_WORDS.length;
+    $('toneLibraryCount').textContent = toneSource === 'mine' ? count + ' of ' + cards.length + ' cards have detectable tone marks' : (toneLibraryReady ? count.toLocaleString() + ' words ready' : 'Loading vocabulary…');
+  }
+  async function loadToneLibrary() {
+    try {
+      const response = await fetch('data/tone-words.json');
+      if (!response.ok) throw new Error('Could not load tone vocabulary');
+      const data = await response.json();
+      if (!Array.isArray(data.words) || data.words.length !== 3000) throw new Error('Tone library did not pass its 3,000-word check');
+      TONE_WORDS = data.words;
+      toneLibraryReady = true;
+      updateToneLibraryCount();
+      if (toneSource === 'library' && !$('tonesView').classList.contains('hidden')) nextToneQuestion();
+    } catch (error) {
+      $('toneLibraryCount').textContent = 'Library could not load. Refresh and try again.';
+      $('toneFeedback').textContent = 'The built-in word list could not load. Your own flashcards may still be available.';
+    }
+  }
   function playToneWord() {
     if (!currentToneWord) return;
     if (!('speechSynthesis' in window) || !('SpeechSynthesisUtterance' in window)) {
@@ -688,8 +719,19 @@ textarea{min-height:110px;resize:vertical}
   }
 
   function nextToneQuestion() {
-    const pool = TONE_WORDS.filter((word) => !currentToneWord || word.h !== currentToneWord.h);
-    currentToneWord = pool[Math.floor(Math.random() * pool.length)];
+    const pool = availableToneWords();
+    if (!pool.length) {
+      currentToneWord = null;
+      $('toneCharacter').textContent = '汉字';
+      $('toneMeaning').textContent = toneSource === 'mine' ? 'No cards with readable tone-marked pinyin were found.' : 'Loading your tone library…';
+      $('tonePinyin').classList.add('hidden');
+      $('toneFeedback').textContent = toneSource === 'mine' ? 'Add pinyin with tone marks (for example, nǐ or hǎo) to your flashcards.' : 'The 3,000-word library is loading. Try again in a moment.';
+      document.querySelectorAll('.tone-choice').forEach((button) => { button.disabled = true; button.classList.remove('ok','bad'); });
+      updateToneLibraryCount();
+      return;
+    }
+    const choices = pool.filter((word) => !currentToneWord || word.h !== currentToneWord.h);
+    currentToneWord = choices[Math.floor(Math.random() * choices.length)] || pool[0];
     toneAnswered = false;
     $('toneCharacter').textContent = currentToneWord.h;
     $('toneMeaning').textContent = currentToneWord.m;
@@ -723,6 +765,12 @@ textarea{min-height:110px;resize:vertical}
   }
 
   // Event wiring
+  $('toneSource').addEventListener('change', () => {
+    toneSource = $('toneSource').value;
+    currentToneWord = null;
+    updateToneLibraryCount();
+    nextToneQuestion();
+  });
   document.querySelectorAll('.tone-choice').forEach((button) => button.addEventListener('click', () => answerTone(Number(button.dataset.tone))));
   $('btnPlayTone').addEventListener('click', playToneWord);
   $('btnNextTone').addEventListener('click', nextToneQuestion);
@@ -1002,6 +1050,8 @@ textarea{min-height:110px;resize:vertical}
     }
   } catch (e) {}
   renderToneStats();
+  updateToneLibraryCount();
+  loadToneLibrary();
   buildOrder();
   renderStudy();
 })();
